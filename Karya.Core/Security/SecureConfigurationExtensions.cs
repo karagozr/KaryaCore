@@ -4,12 +4,17 @@ namespace Karya.Core.Security;
 
 public static class SecureConfigurationExtensions
 {
-    public const string PrivateKeyEnvironmentVariable = "KARYA_SECRETS_PRIVATE_KEY";
-    public const string PrivateKeyPathEnvironmentVariable = "KARYA_SECRETS_PRIVATE_KEY_PATH";
+    public const string SecretsDirectoryName = "Secrets";
+    public const string PrivateKeyFileName = "private.pem";
 
-    /// <summary>Düz değeri olduğu gibi, karya:secret değerini private key ile çözerek döndürür.</summary>
+    /// <summary>
+    /// Anahtar klasörünü hazırlar. Düz değeri olduğu gibi, karya:secret değerini private key ile çözerek döndürür.
+    /// </summary>
     public static string? GetSecureConnectionString(this IConfiguration configuration, string name)
-        => configuration.GetConnectionString(name).UnprotectConfigurationSecret();
+    {
+        EnsureSecretsDirectory();
+        return configuration.GetConnectionString(name).UnprotectConfigurationSecret();
+    }
 
     public static string? UnprotectConfigurationSecret(this string? value)
     {
@@ -19,17 +24,45 @@ public static class SecureConfigurationExtensions
 
     private static string LoadPrivateKey()
     {
-        var path = Environment.GetEnvironmentVariable(PrivateKeyPathEnvironmentVariable);
-        if (!string.IsNullOrWhiteSpace(path))
-            return File.ReadAllText(path);
-
-        var value = Environment.GetEnvironmentVariable(PrivateKeyEnvironmentVariable);
-        if (!string.IsNullOrWhiteSpace(value))
+        foreach (var directory in SearchDirectories())
         {
-            if (value.Contains("BEGIN PRIVATE KEY", StringComparison.Ordinal)) return value.Replace("\\n", "\n");
-            return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(value));
+            var keyInSecretsDirectory = Path.Combine(directory, SecretsDirectoryName, PrivateKeyFileName);
+            if (File.Exists(keyInSecretsDirectory)) return File.ReadAllText(keyInSecretsDirectory);
+
+            var keyInDirectory = Path.Combine(directory, PrivateKeyFileName);
+            if (File.Exists(keyInDirectory)) return File.ReadAllText(keyInDirectory);
         }
 
-        throw new InvalidOperationException($"Şifreli connection string için {PrivateKeyPathEnvironmentVariable} veya {PrivateKeyEnvironmentVariable} tanımlanmalıdır.");
+        var expectedPath = Path.Combine(EnsureSecretsDirectory(), PrivateKeyFileName);
+        throw new FileNotFoundException($"Şifreli değerleri çözmek için private key bulunamadı: {expectedPath}");
+    }
+
+    private static string EnsureSecretsDirectory()
+    {
+        var path = Path.Combine(Directory.GetCurrentDirectory(), SecretsDirectoryName);
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    private static IEnumerable<string> SearchDirectories()
+    {
+        var directories = new List<string>();
+        var knownDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        AddDirectoryAndParents(Directory.GetCurrentDirectory(), directories, knownDirectories);
+        AddDirectoryAndParents(AppContext.BaseDirectory, directories, knownDirectories);
+
+        return directories;
+    }
+
+    private static void AddDirectoryAndParents(string path, List<string> directories,
+        HashSet<string> knownDirectories)
+    {
+        var directory = new DirectoryInfo(path);
+        while (directory != null)
+        {
+            if (knownDirectories.Add(directory.FullName)) directories.Add(directory.FullName);
+            directory = directory.Parent;
+        }
     }
 }
