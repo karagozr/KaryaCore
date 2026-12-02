@@ -24,6 +24,9 @@ public class IdentityPermissionService : IPermissionService
 
     public virtual async Task<bool> HasPermissionAsync(string userId, string permission)
     {
+        if (string.IsNullOrWhiteSpace(permission))
+            return true;
+
         if (string.IsNullOrWhiteSpace(userId))
             return false;
 
@@ -31,12 +34,6 @@ public class IdentityPermissionService : IPermissionService
 
         if (user is null)
             return false;
-
-        if (!user.IsActive)
-            throw new UnauthorizedAccessException("User is inactive.");
-
-        if (string.IsNullOrWhiteSpace(permission))
-            return true;
 
         if (user.IsSystemAdmin)
             return true;
