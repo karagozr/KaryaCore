@@ -27,7 +27,8 @@ public class AppAuthService : IAppAuthService
         if (user is null)
             throw new UnauthorizedAccessException("Invalid username, password or tenant.");
 
-        if (!user.IsActive) throw new Exception("User is not active");
+        if (!user.IsActive)
+            throw new UnauthorizedAccessException("User is not active.");
 
         var passwordResult = await _signInManager.CheckPasswordSignInAsync(user, password, false);
         if (!passwordResult.Succeeded)

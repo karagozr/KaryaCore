@@ -24,6 +24,7 @@ public static class CoreIdentityApplicationBuilderExtensions
         }
 
         app.UseAuthentication();
+        app.UseMiddleware<ActiveUserMiddleware>();
         app.UseAuthorization();
 
         return app;
